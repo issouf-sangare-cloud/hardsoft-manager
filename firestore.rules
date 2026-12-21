@@ -1,0 +1,105 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signed() { return request.auth != null; }
+    function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
+    function live() { return signed() && exists(/databases/$(db)/documents/users/$(request.auth.uid)) && me().st == 'Actif'; }
+    function role() { return me().role; }
+    function lvl(m) { return me().rights.get(m, ''); }
+    function r(m) { return live() && lvl(m) in ['r', 'w']; }
+    function w(m) { return live() && lvl(m) == 'w'; }
+    function isAdmin() { return live() && role() == 'admin'; }
+
+    // Données rattachées à un client : un client ne voit que les siennes
+    function cs(d) { return role() != 'client' || d.c == me().ent; }
+    // Demandes et interventions : un technicien ne voit que les siennes
+    function ts(d) { return role() == 'admin' || (role() == 'tech' && d.t == me().ent) || (role() == 'client' && d.c == me().ent); }
+
+    match /users/{uid} {
+      allow read: if signed() && (request.auth.uid == uid || isAdmin());
+      allow create: if isAdmin()
+        || (signed() && request.auth.uid == uid
+            && request.auth.token.email == 'admin@hardsoft.app'
+            && !exists(/databases/$(db)/documents/config/init)
+            && request.resource.data.role == 'admin'
+            && request.resource.data.setup == 'CTKRUK1OQF');
+      allow update, delete: if isAdmin();
+    }
+
+    match /config/init {
+      allow create: if signed() && request.auth.token.email == 'admin@hardsoft.app'
+        && !exists(/databases/$(db)/documents/config/init);
+    }
+
+    match /access/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['id','name','tel','sector','need','date','st','ts'])
+        && request.resource.data.keys().hasAll(['id','name','tel','sector','need','date','st','ts'])
+        && request.resource.data.id == id
+        && request.resource.data.st == 'En attente'
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 100
+        && request.resource.data.tel is string && request.resource.data.tel.size() >= 8 && request.resource.data.tel.size() <= 20
+        && request.resource.data.sector is string && request.resource.data.sector.size() <= 60
+        && request.resource.data.need is string && request.resource.data.need.size() >= 3 && request.resource.data.need.size() <= 500
+        && request.resource.data.date is string && request.resource.data.date.size() <= 30
+        && request.resource.data.ts is number;
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /audit/{id} {
+      allow read: if isAdmin();
+      allow create: if live() && request.resource.data.uid == request.auth.uid;
+    }
+
+    match /clients/{id} {
+      allow read: if r('crm') && (role() != 'client' || id == me().ent);
+      allow write: if w('crm') && role() != 'client';
+    }
+    match /techs/{id} {
+      allow read: if r('techs');
+      allow write: if w('techs') && role() == 'admin';
+    }
+    match /stock/{id} {
+      allow read: if r('stock');
+      allow write: if w('stock') && role() != 'client';
+    }
+    match /requests/{id} {
+      allow read: if r('requests') && ts(resource.data);
+      allow create: if w('requests') && ts(request.resource.data);
+      allow update: if w('requests') && ts(resource.data) && ts(request.resource.data);
+      allow delete: if w('requests') && role() == 'admin';
+    }
+    match /interventions/{id} {
+      allow read: if r('interventions') && ts(resource.data);
+      allow create: if w('interventions') && ts(request.resource.data);
+      allow update: if w('interventions') && ts(resource.data) && ts(request.resource.data);
+      allow delete: if w('interventions') && role() == 'admin';
+    }
+    match /quotes/{id} {
+      allow read: if r('quotes') && cs(resource.data);
+      allow create: if w('quotes') && cs(request.resource.data);
+      allow update: if w('quotes') && cs(resource.data) && cs(request.resource.data);
+      allow delete: if w('quotes') && role() == 'admin';
+    }
+    match /invoices/{id} {
+      allow read: if r('invoices') && cs(resource.data);
+      allow create: if w('invoices') && cs(request.resource.data);
+      allow update: if w('invoices') && cs(resource.data) && cs(request.resource.data);
+      allow delete: if w('invoices') && role() == 'admin';
+    }
+    match /payments/{id} {
+      allow read: if r('payments') && cs(resource.data);
+      allow create: if w('payments') && cs(request.resource.data);
+      allow update: if w('payments') && cs(resource.data) && cs(request.resource.data);
+      allow delete: if w('payments') && role() == 'admin';
+    }
+    match /contracts/{id} {
+      allow read: if r('contracts') && cs(resource.data);
+      allow write: if w('contracts') && role() != 'client';
+    }
+    match /equip/{id} {
+      allow read: if r('equip') && cs(resource.data);
+      allow write: if w('equip') && role() != 'client';
+    }
+  }
+}
