@@ -88,7 +88,7 @@ const rows=k=>{if(!S.user||!can(k=="clients"?"crm":k))return[];let r=D[k];if(S.r
 const toast=m=>{if(!/^Indiquez/.test(m)){lg(m);save()}const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(t.h);t.h=setTimeout(()=>t.style.display="none",2600)};
 function go(role,mod){S.role=role;S.mod=mod;S.q="";location.hash=role+"-"+mod;render();$("#main").focus()}
 addEventListener("hashchange",()=>{const[r,m]=location.hash.slice(1).split("-");if(S.user&&r==S.role&&navOf().some(n=>n[0]==m)&&m!=S.mod){S.mod=m;render()}});
-function side(){$("#side").innerHTML=`<div class="logo">HARD<b>SOFT</b> MANAGER</div><div class="sec">Connecté</div><div style="padding:2px 12px 8px;color:#fff">${esc(S.user.name)}<br><small>${ROLE[S.role]}</small></div><button onclick="logout()">Se déconnecter</button><div class="sec">Modules</div><nav>${navOf().map(n=>`<button ${n[0]==S.mod?'aria-current="page"':""} onclick="go('${S.role}','${n[0]}');$('#side').classList.remove('open')">${n[1]}</button>`).join("")}</nav>`}
+function side(){$("#side").innerHTML=`<div class="logo">HARD<b>SOFT</b> MANAGER</div><div class="sec">Connecté</div><div style="padding:2px 12px 8px;color:#fff">${esc(S.user.name)}<br><small>${ROLE[S.role]}</small></div><button onclick="chPw()">Changer mon mot de passe</button><button onclick="logout()">Se déconnecter</button><div class="sec">Modules</div><nav>${navOf().map(n=>`<button ${n[0]==S.mod?'aria-current="page"':""} onclick="go('${S.role}','${n[0]}');$('#side').classList.remove('open')">${n[1]}</button>`).join("")}</nav>`}
 function table(k){const m=M[k],q=S.q.toLowerCase(),r=rows(m.k).filter(x=>JSON.stringify(x).toLowerCase().includes(q));
 return `<div class="card"><div class="top"><input aria-label="Rechercher" placeholder="Rechercher…" value="${esc(S.q)}" oninput="S.q=this.value;list()" style="max-width:260px">${k=="requests"&&S.role=="client"&&can("requests",1)?'<button class="btn cy" onclick="newReq()">+ Nouvelle demande</button>':""}${FM[k]&&can(k,1)&&S.role=="admin"?`<button class="btn cy" onclick="nf('${k}')">+ Nouveau</button>`:""}</div><div class="tw"><table><thead><tr>${m.cols.map(c=>`<th scope="col">${c[1]}</th>`).join("")}</tr></thead><tbody>${r.map(x=>`<tr class="r" tabindex="0" onclick="det('${k}','${x.id}')" onkeydown="if(event.key=='Enter')det('${k}','${x.id}')">${m.cols.map(c=>{let v=c[2]?c[2](x[c[0]]):x[c[0]];return `<td>${/^(st|pr)$/.test(c[0])?badge(v):esc(v)}</td>`}).join("")}</tr>`).join("")||'<tr><td>Aucun résultat</td></tr>'}</tbody></table></div></div>`}
 function list(){const p=$("#lst");if(p){const pos=document.activeElement.selectionStart;p.innerHTML=table(S.mod);const i=p.querySelector("input");i.focus();i.setSelectionRange(pos,pos)}}
@@ -189,7 +189,7 @@ boot(h);
 </script>
 <script type="module">
 import{initializeApp,deleteApp}from"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import{getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut}from"https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import{getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,updatePassword,reauthenticateWithCredential,EmailAuthProvider}from"https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import{getFirestore,collection,doc,setDoc,deleteDoc,onSnapshot,query,where,orderBy,limit,addDoc,writeBatch,updateDoc,deleteField,getDoc}from"https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 const cfg={apiKey:"AIzaSyDvxl3N_gFSvt-5lRYDQqqRRd5YBHD1CuY",authDomain:"hardsoft-b43ae.firebaseapp.com",projectId:"hardsoft-b43ae",storageBucket:"hardsoft-b43ae.firebasestorage.app",messagingSenderId:"328377096069",appId:"1:328377096069:web:7f263497f633070421d6ec"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getFirestore(app);
@@ -270,19 +270,6 @@ await signOut(auth);close();note("Demande d’accès envoyée : en attente d’e
 }catch(e){note(e.code==="auth/email-already-in-use"?"Indiquez un numéro non encore utilisé":"Envoi impossible : réessayez")}
 finally{hold=false}};
 
-window.nuOk=async()=>{
-const n=$("#n1").value.trim(),l=$("#n2").value.trim().toLowerCase(),r=$("#n3").value,e=$("#n4").value;
-if(!n||!/^[a-z0-9._-]{3,}$/.test(l)||(r!=="admin"&&!e.startsWith(r==="tech"?"T":"C")))return note("Indiquez le nom, un identifiant (lettres minuscules, chiffres, . _ -) et le technicien ou client lié correspondant au rôle");
-if(D.users.some(x=>x.login===l))return note("Indiquez un identifiant non utilisé");
-const pw=Math.random().toString(36).slice(2,6)+Math.random().toString(36).slice(2,6),sec=initializeApp(cfg,"sec"+Date.now()),a2=getAuth(sec);
-try{
-const c=await createUserWithEmailAndPassword(a2,em(l),pw);await signOut(a2);
-await setDoc(doc(db,"users",c.user.uid),{id:c.user.uid,name:n,login:l,role:r,ent:r==="admin"?"":e,st:"Actif",rights:{...TPL[r]}});
-lg(`Compte créé : ${l}`);
-show(`<h2 id="dt">Compte créé</h2><p>Transmettez ces accès à ${esc(n)} (affichés une seule fois) :</p><blockquote style="margin:8px 0;padding:10px;background:var(--bg);border-radius:8px">Identifiant : <b>${esc(l)}</b><br>Mot de passe : <b>${esc(pw)}</b></blockquote><div class="acts"><button class="btn cy" onclick="close()">Fermer</button></div>`);
-}catch(x){note(x.code==="auth/email-already-in-use"?"Indiquez un identifiant non utilisé":"Création impossible : réessayez")}
-finally{deleteApp(sec).catch(()=>{})}};
-
 for(const f of["ust","euOk","euTpl"]){const o=window[f];window[f]=(...a)=>{if(f==="ust"&&a[1]==="inv")return note("Nouveau mot de passe : supprimez le compte dans la console Firebase puis recréez-le");const r=o(...a);hsSave();return r}}
 
 window.setupOk=async()=>{
@@ -300,4 +287,32 @@ await signOut(auth);close();history.replaceState(null,"",location.pathname);note
 }catch(e){note(e.code==="auth/invalid-credential"?"Le compte admin existe déjà : utilisez le même mot de passe":"Installation impossible : réessayez")}
 finally{hold=false}};
 if(new URLSearchParams(location.search).has("setup"))setTimeout(()=>show(`<h2 id="dt">Première installation</h2><p>Création du compte administrateur (identifiant : admin).</p><label for="s1">Code d’installation</label><input id="s1" autocomplete="off"><label for="s2">Mot de passe (8 caractères minimum)</label><input id="s2" type="password" autocomplete="new-password"><label for="s3">Confirmer le mot de passe</label><input id="s3" type="password" autocomplete="new-password"><div class="acts"><button class="btn cy" onclick="setupOk()">Créer l’administrateur</button><button class="btn alt" onclick="close()">Annuler</button></div>`),600);
+
+const wa=(tel,t)=>{let d=String(tel||"").replace(/\D/g,"");if(d.length===8)d="226"+d;return"https://wa.me/"+d+"?text="+encodeURIComponent(t)};
+const WB=(h)=>`<a class="btn cy" style="display:inline-block;text-decoration:none" href="${h}" target="_blank" rel="noopener">Envoyer par WhatsApp</a>`;
+const nid=(arr,p)=>p+(arr.reduce((m,x)=>Math.max(m,parseInt(String(x.id).slice(p.length))||0),0)+1);
+window.nu=()=>show(`<h2 id="dt">Nouvel utilisateur</h2><label for="n1">Nom</label><input id="n1"><label for="n2">Identifiant (lettres minuscules, chiffres)</label><input id="n2" autocapitalize="none"><label for="n3">Rôle</label><select id="n3"><option value="admin">Administrateur</option><option value="tech">Technicien</option><option value="client">Client</option></select><label for="n4">Technicien ou client lié</label><select id="n4"><option value="">— (administrateur)</option><option value="new">+ Créer une nouvelle fiche</option>${D.techs.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join("")}${D.clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select><label for="n5">Numéro WhatsApp (pour envoyer les accès)</label><input id="n5" inputmode="tel" placeholder="70 00 00 00"><div class="acts"><button class="btn cy" onclick="nuOk()">Créer</button><button class="btn alt" onclick="close()">Annuler</button></div>`);
+window.nuOk=async()=>{
+const n=$("#n1").value.trim(),l=$("#n2").value.trim().toLowerCase(),r=$("#n3").value,e=$("#n4").value,tel=$("#n5").value.trim();
+if(!n||!/^[a-z0-9._-]{3,}$/.test(l))return note("Indiquez le nom et un identifiant de 3 caractères minimum (lettres minuscules, chiffres, . _ -)");
+if(r!=="admin"&&!(e==="new"||e.startsWith(r==="tech"?"T":"C")))return note("Choisissez une fiche liée correspondant au rôle, ou « Créer une nouvelle fiche »");
+if(D.users.some(x=>x.login===l))return note("Indiquez un identifiant non utilisé");
+const pw=Math.random().toString(36).slice(2,6)+Math.random().toString(36).slice(2,6),sec=initializeApp(cfg,"sec"+Date.now()),a2=getAuth(sec);
+try{
+const c=await createUserWithEmailAndPassword(a2,em(l),pw);await signOut(a2);
+let ent=r==="admin"?"":e;
+if(r!=="admin"&&e==="new"){
+if(r==="tech"){ent=nid(D.techs,"T");D.techs.push({id:ent,name:n,city:"",skill:"",st:"Disponible"})}
+else{ent=nid(D.clients,"C");D.clients.push({id:ent,name:n,city:"",type:"",st:"Actif"})}
+await hsSave()}
+await setDoc(doc(db,"users",c.user.uid),{id:c.user.uid,name:n,login:l,role:r,ent,st:"Actif",tel,rights:{...TPL[r]}});
+lg(`Compte créé : ${l}`);
+const url=location.href.split(/[?#]/)[0],t=`Bonjour ${n}, votre accès HARDSOFT MANAGER est prêt.\nSite : ${url}\nIdentifiant : ${l}\nMot de passe : ${pw}\nPensez à changer votre mot de passe après la première connexion (menu « Changer mon mot de passe »).`;
+show(`<h2 id="dt">Compte créé</h2><p>Accès de ${esc(n)} (affichés une seule fois) :</p><blockquote style="margin:8px 0;padding:10px;background:var(--bg);border-radius:8px">Identifiant : <b>${esc(l)}</b><br>Mot de passe : <b>${esc(pw)}</b></blockquote><div class="acts">${WB(wa(tel,t))}<button class="btn alt" onclick="close()">Fermer</button></div>`);
+}catch(x){note("Création impossible ("+(x.code||"erreur")+")")}
+finally{deleteApp(sec).catch(()=>{})}};
+window.decMsg=(u,m)=>show(`<h2 id="dt">Décision enregistrée</h2><p>Message pour ${esc(u.contact||u.name)} :</p><blockquote style="margin:8px 0;padding:10px;background:var(--bg);border-radius:8px">${esc(m)}</blockquote><div class="acts">${WB(wa(u.tel||u.login,m))}<button class="btn alt" onclick="close()">Fermer</button></div>`);
+window.chPw=()=>show(`<h2 id="dt">Changer mon mot de passe</h2><label for="p1">Mot de passe actuel</label><input id="p1" type="password" autocomplete="current-password"><label for="p2">Nouveau mot de passe (8 caractères minimum)</label><input id="p2" type="password" autocomplete="new-password"><label for="p3">Confirmer</label><input id="p3" type="password" autocomplete="new-password"><div class="acts"><button class="btn cy" onclick="chPwOk()">Enregistrer</button><button class="btn alt" onclick="close()">Annuler</button></div>`);
+window.chPwOk=async()=>{const p=$("#p2").value;if(p.length<8||p!==$("#p3").value)return note("Indiquez un mot de passe de 8 caractères minimum, identique dans les deux champs");
+try{const u=auth.currentUser;await reauthenticateWithCredential(u,EmailAuthProvider.credential(u.email,$("#p1").value));await updatePassword(u,p);close();note("Mot de passe modifié")}catch(e){note(e.code==="auth/invalid-credential"||e.code==="auth/wrong-password"?"Mot de passe actuel incorrect":"Modification impossible : réessayez")}};
 </script></body></html>
