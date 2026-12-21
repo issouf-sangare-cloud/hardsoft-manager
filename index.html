@@ -222,6 +222,7 @@ const put=(k,docs)=>{D[k]=docs;cache[k]=Object.fromEntries(docs.map(r=>[r.id,sj(
 add(doc(db,"users",p.id),s=>{if(!s.exists())return;const d=s.data();if((d.st||"Actif")!=="Actif"){signOut(auth);return}Object.assign(S.user,d);if(S.user.role!=="admin"){D.users=[S.user]}sched()});
 if(p.role==="admin")add(collection(db,"users"),s=>put("users",s.docs.map(d=>({...d.data(),id:d.id}))));
 else D.users=[S.user];
+if(p.role==="admin")add(collection(db,"access"),s=>{D.access=s.docs.map(d=>d.data()).sort((x,y)=>y.ts-x.ts);sched()});
 if(p.role==="admin")add(query(collection(db,"audit"),orderBy("ts","desc"),limit(50)),s=>{D.log=s.docs.map(d=>d.data());sched()});
 for(const[k,m]of Object.entries(COLS)){
 if(!can(m))continue;
@@ -258,18 +259,6 @@ window.logout=async()=>{lg("Déconnexion");await Promise.race([hsSave(),new Prom
 
 window.act=()=>show(`<h2 id="dt">Accès</h2><p>Les comptes sont créés par HARDSOFT. Connectez-vous avec l’identifiant et le mot de passe qui vous ont été transmis, ou utilisez « Demander un accès client ».</p><div class="acts"><button class="btn cy" onclick="close()">Fermer</button></div>`);
 
-window.regOk=async()=>{
-const v=n=>$("#"+n).value.trim(),t=v("r2").replace(/\D/g,""),p=$("#r3").value;
-if(!v("r1")||!v("r5")||t.length<8||!v("r8"))return note("Indiquez le contact, l’entreprise, un téléphone valide et votre besoin");
-if(p.length<6||p!==$("#r4").value)return note("Indiquez un mot de passe de 6 caractères minimum, identique dans les deux champs");
-hold=true;
-try{
-const c=await createUserWithEmailAndPassword(auth,em(t),p);
-await setDoc(doc(db,"users",c.user.uid),{id:c.user.uid,name:v("r5"),login:t,role:"client",ent:"",st:"En attente",contact:v("r1"),rights:{...TPL.client},req:{org:v("r5"),city:v("r6"),sector:$("#r7").value,need:v("r8"),date:new Date().toLocaleDateString("fr-FR")}});
-await signOut(auth);close();note("Demande d’accès envoyée : en attente d’examen par un administrateur");
-}catch(e){note(e.code==="auth/email-already-in-use"?"Indiquez un numéro non encore utilisé":"Envoi impossible : réessayez")}
-finally{hold=false}};
-
 for(const f of["ust","euOk","euTpl"]){const o=window[f];window[f]=(...a)=>{if(f==="ust"&&a[1]==="inv")return note("Nouveau mot de passe : supprimez le compte dans la console Firebase puis recréez-le");const r=o(...a);hsSave();return r}}
 
 window.setupOk=async()=>{
@@ -297,7 +286,7 @@ const n=$("#n1").value.trim(),l=$("#n2").value.trim().toLowerCase(),r=$("#n3").v
 if(!n||!/^[a-z0-9._-]{3,}$/.test(l))return note("Indiquez le nom et un identifiant de 3 caractères minimum (lettres minuscules, chiffres, . _ -)");
 if(r!=="admin"&&!(e==="new"||e.startsWith(r==="tech"?"T":"C")))return note("Choisissez une fiche liée correspondant au rôle, ou « Créer une nouvelle fiche »");
 if(D.users.some(x=>x.login===l))return note("Indiquez un identifiant non utilisé");
-const pw=Math.random().toString(36).slice(2,6)+Math.random().toString(36).slice(2,6),sec=initializeApp(cfg,"sec"+Date.now()),a2=getAuth(sec);
+const pw=pwg(),sec=initializeApp(cfg,"sec"+Date.now()),a2=getAuth(sec);
 try{
 const c=await createUserWithEmailAndPassword(a2,em(l),pw);await signOut(a2);
 let ent=r==="admin"?"":e;
@@ -315,4 +304,48 @@ window.decMsg=(u,m)=>show(`<h2 id="dt">Décision enregistrée</h2><p>Message pou
 window.chPw=()=>show(`<h2 id="dt">Changer mon mot de passe</h2><label for="p1">Mot de passe actuel</label><input id="p1" type="password" autocomplete="current-password"><label for="p2">Nouveau mot de passe (8 caractères minimum)</label><input id="p2" type="password" autocomplete="new-password"><label for="p3">Confirmer</label><input id="p3" type="password" autocomplete="new-password"><div class="acts"><button class="btn cy" onclick="chPwOk()">Enregistrer</button><button class="btn alt" onclick="close()">Annuler</button></div>`);
 window.chPwOk=async()=>{const p=$("#p2").value;if(p.length<8||p!==$("#p3").value)return note("Indiquez un mot de passe de 8 caractères minimum, identique dans les deux champs");
 try{const u=auth.currentUser;await reauthenticateWithCredential(u,EmailAuthProvider.credential(u.email,$("#p1").value));await updatePassword(u,p);close();note("Mot de passe modifié")}catch(e){note(e.code==="auth/invalid-credential"||e.code==="auth/wrong-password"?"Mot de passe actuel incorrect":"Modification impossible : réessayez")}};
+
+D.access=[];
+const pwg=()=>Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>"abcdefghjkmnpqrstuvwxyz23456789"[b%31]).join("");
+const appUrl=()=>location.href.split(/[?#]/)[0];
+const BQ=t=>`<blockquote style="margin:8px 0;padding:10px;background:var(--bg);border-radius:8px">${t}</blockquote>`;
+window.reg=()=>show(`<h2 id="dt">Demande d’accès client</h2><p>Un administrateur examinera votre demande. Si elle est validée, vos accès vous seront envoyés sur WhatsApp ; sinon, vous recevrez le motif du refus.</p><label for="a1">Nom complet</label><input id="a1" autocomplete="name"><label for="a2">Numéro WhatsApp</label><input id="a2" inputmode="tel" placeholder="70 00 00 00"><label for="a3">Secteur</label><select id="a3"><option>Santé</option><option>Éducation</option><option>Commerce</option><option>Services</option><option>Industrie</option><option>Agriculture</option><option>Hôtellerie</option><option>Administration</option><option>Particulier</option><option>Autre</option></select><label for="a4">Motif de la demande</label><textarea id="a4" rows="3"></textarea><div class="acts"><button class="btn cy" onclick="regOk()">Envoyer la demande</button><button class="btn alt" onclick="close()">Annuler</button></div>`);
+window.regOk=async()=>{
+const v=n=>$("#"+n).value.trim(),tel=v("a2").replace(/\D/g,"");
+if(v("a1").length<2||tel.length<8||v("a4").length<3)return note("Indiquez votre nom complet, un numéro WhatsApp valide et le motif de votre demande");
+const r=doc(collection(db,"access"));
+try{await setDoc(r,{id:r.id,name:v("a1"),tel,sector:$("#a3").value,need:v("a4"),date:new Date().toLocaleDateString("fr-FR"),st:"En attente",ts:Date.now()});close();note("Demande envoyée : vous serez informé sur WhatsApp")}
+catch(e){note("Envoi impossible : réessayez")}};
+const ad=window.admin;
+window.admin=()=>{const P=D.access.filter(x=>x.st==="En attente"),H=D.access.filter(x=>x.st!=="En attente").slice(0,10);
+const c=P.length||H.length?`<div class="card" style="margin-bottom:14px"><h2>Demandes d’accès (${P.length} à examiner)</h2><div class="tw"><table><thead><tr><th scope="col">Nom</th><th scope="col">Secteur</th><th scope="col">Reçue le</th><th scope="col">Statut</th><th scope="col"><span class="skip" style="position:static;left:auto">Action</span></th></tr></thead><tbody>${[...P,...H].map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.sector)}</td><td>${esc(x.date)}</td><td>${badge(x.st)}</td><td>${x.st==="En attente"?`<button class="btn cy" onclick="exA('${x.id}')">Examiner</button>`:""}</td></tr>`).join("")}</tbody></table></div></div>`:"";
+return c+ad()};
+const oal=window.alerts;
+window.alerts=()=>{const a=oal();D.access.filter(x=>x.st==="En attente").forEach(x=>a.push(`Demande d’accès à examiner : ${esc(x.name)}`));return a};
+window.exA=id=>{const x=D.access.find(a=>a.id===id);if(!x)return;
+show(`<h2 id="dt">Demande d’accès — ${esc(x.name)}</h2><dl><dt>Numéro WhatsApp</dt><dd>${esc(x.tel)}</dd><dt>Secteur</dt><dd>${esc(x.sector)}</dd><dt>Motif</dt><dd>${esc(x.need)}</dd><dt>Reçue le</dt><dd>${esc(x.date)}</dd></dl><label for="lk">Décision</label><select id="lk"><option value="new">Créer une nouvelle fiche client</option>${D.clients.map(c=>`<option value="${c.id}">Rattacher à : ${esc(c.name)}</option>`).join("")}</select><label for="mo">Motif du refus (obligatoire pour refuser)</label><input id="mo"><div class="acts"><button class="btn cy" onclick="accOk('${x.id}')">Valider la demande</button><button class="btn alt" onclick="accNo('${x.id}')">Refuser</button><button class="btn alt" onclick="close()">Fermer</button></div>`)};
+window.accOk=async id=>{
+const x=D.access.find(a=>a.id===id);if(!x)return;
+let ent=$("#lk").value;const l=x.tel.replace(/\D/g,"");
+if(D.users.some(u=>u.login===l))return note("Ce numéro a déjà un compte");
+const pw=pwg(),sec=initializeApp(cfg,"sec"+Date.now()),a2=getAuth(sec);
+try{
+const c=await createUserWithEmailAndPassword(a2,em(l),pw);await signOut(a2);
+if(ent==="new"){ent=nid(D.clients,"C");D.clients.push({id:ent,name:x.name,city:"",type:x.sector,st:"Actif"});await hsSave()}
+await setDoc(doc(db,"users",c.user.uid),{id:c.user.uid,name:x.name,login:l,role:"client",ent,st:"Actif",tel:l,rights:{...TPL.client}});
+await updateDoc(doc(db,"access",id),{st:"Validée",login:l,decided:Date.now()});
+lg(`Demande validée : ${x.name}`);
+const t=`Bonjour ${x.name}, votre demande d’accès à HARDSOFT MANAGER est acceptée.\nSite : ${appUrl()}\nIdentifiant : ${l}\nMot de passe : ${pw}\nChangez-le après la première connexion (menu « Changer mon mot de passe »).`;
+show(`<h2 id="dt">Demande validée</h2><p>Accès de ${esc(x.name)} (affichés une seule fois) :</p>${BQ(`Identifiant : <b>${esc(l)}</b><br>Mot de passe : <b>${esc(pw)}</b>`)}<div class="acts">${WB(wa(x.tel,t))}<button class="btn alt" onclick="close()">Fermer</button></div>`);
+}catch(e){note(e.code==="auth/email-already-in-use"?"Ce numéro a déjà un compte":"Validation impossible ("+(e.code||"erreur")+")")}
+finally{deleteApp(sec).catch(()=>{})}};
+window.accNo=async id=>{
+const x=D.access.find(a=>a.id===id);if(!x)return;
+const mo=$("#mo").value.trim();if(!mo)return note("Indiquez le motif du refus");
+try{
+await updateDoc(doc(db,"access",id),{st:"Refusée",motif:mo,decided:Date.now()});
+lg(`Demande refusée : ${x.name}`);
+const t=`Bonjour ${x.name}, votre demande d’accès à HARDSOFT MANAGER n’a pas été acceptée.\nMotif : ${mo}`;
+show(`<h2 id="dt">Demande refusée</h2><p>Message pour ${esc(x.name)} :</p>${BQ(esc(t))}<div class="acts">${WB(wa(x.tel,t))}<button class="btn alt" onclick="close()">Fermer</button></div>`);
+}catch(e){note("Refus impossible ("+(e.code||"erreur")+")")}};
 </script></body></html>
