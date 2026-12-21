@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8">
 <title>HARDSOFT MANAGER</title>
 <meta name="claude:search" content="Application web de gestion d’une entreprise de gestion d’entreprise de services informatiques au Burkina Faso, avec trois espaces (administrateur, technicien, client) et quatorze modules : CRM, demandes, interventions, planning, devis, factures, paiements, stock. Interface corporate bleu nuit et cyan avec données fictives de démonstration.">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0b1b30"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="HARDSOFT">
 <style>
 :root{--bg:#f1f4f8;--card:#fff;--ink:#0f1c2e;--mut:#56667a;--navy:#0b1f3a;--cy:#06b6d4;--cyd:#0e7490;--line:#e2e8f0;--ok:#166534;--okb:#dcfce7;--wn:#92400e;--wnb:#fef3c7;--bd:#991b1b;--bdb:#fee2e2;--in:#155e75;--inb:#cffafe;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0a1424;--card:#111e33;--ink:#e6edf7;--mut:#9fb0c6;--line:#22324d;--cyd:#22d3ee;--ok:#86efac;--okb:#14352a;--wn:#fcd34d;--wnb:#3a2e0f;--bd:#fca5a5;--bdb:#3d1717;--in:#67e8f9;--inb:#0d3440}}
@@ -43,6 +43,7 @@ label{display:block;margin:8px 0 2px;font-weight:600}input,textarea,dialog selec
 aside{height:100vh;height:100dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:calc(28px + env(safe-area-inset-bottom))}
 .acct{display:flex;gap:6px;padding:0 6px 4px}.acct button{flex:1;text-align:center;font-size:13px;padding:7px 6px}
 @media(max-width:860px){aside{top:0;bottom:auto}aside button{padding:8px 12px}.logo{padding:2px 10px 6px}.sec{padding:8px 12px 2px}.acct button{padding:7px 6px}}
+main>.top:first-child{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;margin-top:-8px}
 </style></head><body>
 <a class="skip" href="#main">Aller au contenu</a>
 <div class="app"><aside id="side" aria-label="Navigation principale"></aside><main id="main" tabindex="-1"></main></div>
@@ -89,9 +90,10 @@ const $=s=>document.querySelector(s), esc=s=>String(s).replace(/[&<>"]/g,c=>({"&
 const badge=s=>{const c=/Termin|Pay|Actif|Accept|Dispon|Valide|^OK$/.test(s)?"ok":/Urgent|Haute|Refus|retard|Expire|Rupture|Panne|Faible/.test(s)?"bd":/Nouvelle|Envoy|Planif|Prospect/.test(s)?"in":"wn";return `<span class="b ${c}">${esc(s)}</span>`};
 const rows=k=>{if(!S.user||!can(k=="clients"?"crm":k))return[];let r=D[k];if(S.role=="client"&&k=="clients")r=r.filter(x=>x.id==ME.client);if(S.role=="tech"&&["requests","interventions"].includes(k))r=r.filter(x=>x.t==ME.tech);if(S.role=="client"&&r[0]&&"c"in r[0])r=r.filter(x=>x.c==ME.client);return r};
 const toast=m=>{if(!/^Indiquez/.test(m)){lg(m);save()}const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(t.h);t.h=setTimeout(()=>t.style.display="none",2600)};
-function go(role,mod){S.role=role;S.mod=mod;S.q="";location.hash=role+"-"+mod;render();$("#main").focus()}
+const H=[];function retour(){const m=H.pop();if(!m)return go(S.role,"dashboard");S.mod=m;S.q="";location.hash=S.role+"-"+m;render();$("#main").focus()}
+function go(role,mod){if(S.user&&S.mod&&S.mod!=mod&&S.role==role&&H[H.length-1]!=S.mod)H.push(S.mod);S.role=role;S.mod=mod;S.q="";location.hash=role+"-"+mod;render();$("#main").focus()}
 addEventListener("hashchange",()=>{const[r,m]=location.hash.slice(1).split("-");if(S.user&&r==S.role&&navOf().some(n=>n[0]==m)&&m!=S.mod){S.mod=m;render()}});
-function side(){$("#side").innerHTML=`<div class="logo">HARD<b>SOFT</b> MANAGER</div><div class="sec">Connecté</div><div style="padding:2px 12px 8px;color:#fff">${esc(S.user.name)}<br><small>${ROLE[S.role]}</small></div><div class="acct"><button onclick="chPw();$('#side').classList.remove('open')">Mot de passe</button><button onclick="logout()">Déconnexion</button></div><div class="sec">Modules</div><nav>${navOf().slice().sort((a,b)=>(a[0]=="dashboard"?0:a[0]=="admin"?1:2)-(b[0]=="dashboard"?0:b[0]=="admin"?1:2)).map(n=>`<button ${n[0]==S.mod?'aria-current="page"':""} onclick="go('${S.role}','${n[0]}');$('#side').classList.remove('open')">${n[1]}</button>`).join("")}</nav>`}
+function side(){$("#side").innerHTML=`<div class="logo">HARD<b>SOFT</b> MANAGER</div><div class="sec">Connecté</div><div style="padding:2px 12px 8px;color:#fff">${esc(S.user.name)}<br><small>${ROLE[S.role]}</small></div><div class="acct"><button onclick="chPw();$('#side').classList.remove('open')">Mot de passe</button><button onclick="logout()">Déconnexion</button></div><button onclick="hsInstall();$('#side').classList.remove('open')">Installer l’application</button><div class="sec">Modules</div><nav>${navOf().slice().sort((a,b)=>(a[0]=="dashboard"?0:a[0]=="admin"?1:2)-(b[0]=="dashboard"?0:b[0]=="admin"?1:2)).map(n=>`<button ${n[0]==S.mod?'aria-current="page"':""} onclick="go('${S.role}','${n[0]}');$('#side').classList.remove('open')">${n[1]}</button>`).join("")}</nav>`}
 function table(k){const m=M[k],q=S.q.toLowerCase(),r=rows(m.k).filter(x=>JSON.stringify(x).toLowerCase().includes(q));
 return `<div class="card"><div class="top"><input aria-label="Rechercher" placeholder="Rechercher…" value="${esc(S.q)}" oninput="S.q=this.value;list()" style="max-width:260px">${k=="requests"&&S.role=="client"&&can("requests",1)?'<button class="btn cy" onclick="newReq()">+ Nouvelle demande</button>':""}${FM[k]&&can(k,1)&&S.role=="admin"?`<button class="btn cy" onclick="nf('${k}')">+ Nouveau</button>`:""}</div><div class="tw"><table><thead><tr>${m.cols.map(c=>`<th scope="col">${c[1]}</th>`).join("")}</tr></thead><tbody>${r.map(x=>`<tr class="r" tabindex="0" onclick="det('${k}','${x.id}')" onkeydown="if(event.key=='Enter')det('${k}','${x.id}')">${m.cols.map(c=>{let v=c[2]?c[2](x[c[0]]):x[c[0]];return `<td>${/^(st|pr)$/.test(c[0])?badge(v):esc(v)}</td>`}).join("")}</tr>`).join("")||'<tr><td>Aucun résultat</td></tr>'}</tbody></table></div></div>`}
 function list(){const p=$("#lst");if(p){const pos=document.activeElement.selectionStart;p.innerHTML=table(S.mod);const i=p.querySelector("input");i.focus();i.setSelectionRange(pos,pos)}}
@@ -110,7 +112,7 @@ function admin(){const mods=NAV.admin.slice(1,12).map(n=>n[1]),R=[["Administrate
 return `<div class="two"><div class="card"><h2>Rôles et droits</h2><div class="tw"><table><thead><tr><th>Rôle</th><th>Périmètre</th></tr></thead><tbody>${R.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}</tbody></table></div></div><div class="card"><h2>Trajectoire vers la production</h2><ul><li>Base de données centralisée (PostgreSQL)</li><li>Authentification et droits par rôle (RBAC)</li><li>Journal d’audit des actions</li><li>Paiements Mobile Money via API</li></ul><p style="color:var(--mut)">Ce prototype filtre déjà les données par rôle côté interface ; en production, ce contrôle sera appliqué côté serveur.</p></div></div>`}
 function render(){if(!S.user)return login();$(".app").style.display="";$("#side").style.display="";if(!navOf().some(x=>x[0]==S.mod))S.mod="dashboard";side();const n=navOf().find(x=>x[0]==S.mod),k=S.mod;let b;
 if(k=="dashboard")b=dash();else if(k=="planning")b=plan();else if(k=="reports")b=reports();else if(k=="admin")b=admin();else if(k=="journal")b=journal();else b=`<div id="lst">${table(k)}</div>`;
-$("#main").innerHTML=`<div class="top"><button class="btn alt menu" aria-label="Menu" onclick="$('#side').classList.toggle('open')">☰</button><h1>${n[1]}</h1><button class="btn alt" onclick="dark()">Thème</button></div>${b}`}
+$("#main").innerHTML=`<div class="top"><button class="btn alt menu" aria-label="Menu" onclick="$('#side').classList.toggle('open')">☰</button>${S.mod!="dashboard"?'<button class="btn alt" aria-label="Retour" onclick="retour()">← Retour</button><button class="btn alt" aria-label="Tableau de bord" onclick="go(S.role,\'dashboard\')">⌂ Accueil</button>':""}<h1>${n[1]}</h1><button class="btn alt" onclick="dark()">Thème</button></div>${b}`}
 function dark(){const r=document.documentElement,d=r.dataset.theme?r.dataset.theme=="dark":matchMedia("(prefers-color-scheme:dark)").matches;r.dataset.theme=d?"light":"dark"}
 const dlg=$("#dlg");
 function show(h){dlg.innerHTML=h;if(!dlg.open)dlg.showModal()}
@@ -242,7 +244,7 @@ add(query(collection(db,k),where("t","==",p.ent)),s=>put(k,s.docs.map(d=>d.data(
 onAuthStateChanged(auth,async u=>{
 if(hold)return;
 unsubs.forEach(f=>f());unsubs=[];
-if(!u){S.user=null;location.hash="";render();return}
+if(!u){S.user=null;H.length=0;location.hash="";render();return}
 let snap;
 try{snap=await getDoc(doc(db,"users",u.uid))}catch(e){await signOut(auth);msg("Connexion impossible : vérifiez votre réseau");return}
 if(!snap.exists()){await signOut(auth);msg("Compte non reconnu : contactez HARDSOFT");return}
@@ -351,4 +353,21 @@ lg(`Demande refusée : ${x.name}`);
 const t=`Bonjour ${x.name}, votre demande d’accès à HARDSOFT MANAGER n’a pas été acceptée.\nMotif : ${mo}`;
 show(`<h2 id="dt">Demande refusée</h2><p>Message pour ${esc(x.name)} :</p>${BQ(esc(t))}<div class="acts">${WB(wa(x.tel,t))}<button class="btn alt" onclick="close()">Fermer</button></div>`);
 }catch(e){note("Refus impossible ("+(e.code||"erreur")+")")}};
-</script></body></html>
+</script><div id="ins" hidden style="position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;background:#111e33;color:#e6edf7;border:1px solid #22324d;border-radius:12px;padding:12px;display:none;gap:10px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.4)"><span id="int" style="flex:1;font-size:14px"></span><button id="inb" class="btn" style="background:#22d3ee;color:#04202b;border-color:#22d3ee">Installer</button><button id="inx" class="btn alt" aria-label="Fermer">✕</button></div>
+<script>
+(()=>{
+const box=document.getElementById("ins"),txt=document.getElementById("int"),b=document.getElementById("inb"),x=document.getElementById("inx");
+const standalone=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+const closed=()=>{try{return localStorage.getItem("hsm_ins")==="1"}catch(e){return false}};
+let ev=null;
+const show=(t,btn)=>{if(standalone()||closed())return;txt.textContent=t;b.style.display=btn?"":"none";box.hidden=false;box.style.display="flex"};
+x.onclick=()=>{box.style.display="none";try{localStorage.setItem("hsm_ins","1")}catch(e){}};
+b.onclick=async()=>{if(!ev)return;ev.prompt();await ev.userChoice;ev=null;box.style.display="none"};
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();ev=e;show("Installer HARDSOFT MANAGER sur votre téléphone",true)});
+addEventListener("appinstalled",()=>{box.style.display="none"});
+if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!standalone())setTimeout(()=>show("Pour installer : touchez Partager puis « Sur l’écran d’accueil »",false),1500);
+window.hsInstall=()=>{try{localStorage.removeItem("hsm_ins")}catch(e){}if(ev)show("Installer HARDSOFT MANAGER sur votre téléphone",true);else if(standalone())alert("L’application est déjà installée.");else alert("Menu du navigateur (⋮) puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».")};
+if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+})();
+</script>
+</body></html>

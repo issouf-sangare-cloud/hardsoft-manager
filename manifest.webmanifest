@@ -1,0 +1,17 @@
+{
+  "name": "HARDSOFT MANAGER",
+  "short_name": "HARDSOFT",
+  "description": "Gestion des demandes, interventions, devis et factures HARDSOFT Technologies",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1b30",
+  "theme_color": "#0b1b30",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
